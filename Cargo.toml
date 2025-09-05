@@ -5,7 +5,7 @@ edition = "2021"
 authors = ["sandbox-rs contributors"]
 description = "Cross-platform sandboxing library for Rust with Python bindings"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/example/sandbox-rs"
+repository = "https://github.com/rusiaaman/sandbox-rs"
 
 [lib]
 name = "sandbox_rs"

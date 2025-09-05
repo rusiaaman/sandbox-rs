@@ -34,7 +34,7 @@ classifiers = [
 ]
 
 [project.urls]
-Repository = "https://github.com/example/sandbox-rs"
+Repository = "https://github.com/rusiaaman/sandbox-rs"
 Documentation = "https://github.com/example/sandbox-rs#readme"
 
 [tool.maturin]
