@@ -58,6 +58,7 @@ impl SandboxBuilder {
     /// Set to workspace-write mode with custom writable roots.
     pub fn workspace_write_with_roots(mut self, writable_roots: Vec<PathBuf>) -> Self {
         self.policy = Some(SandboxPolicy::WorkspaceWrite {
+            working_directory: None,
             writable_roots,
             network_access: false,
             exclude_tmpdir_env_var: false,

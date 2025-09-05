@@ -19,6 +19,12 @@ pub enum SandboxPolicy {
     /// working directory ("workspace").
     #[serde(rename = "workspace-write")]
     WorkspaceWrite {
+        /// Optional working directory for the sandbox. If set, this will be
+        /// treated as the primary workspace directory and included among the
+        /// writable roots. If not set, the caller-provided cwd will be used.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        working_directory: Option<PathBuf>,
+
         /// Additional folders (beyond cwd and possibly TMPDIR) that should be
         /// writable from within the sandbox.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -87,6 +93,7 @@ impl fmt::Display for SandboxPolicy {
             SandboxPolicy::DangerFullAccess => write!(f, "danger-full-access"),
             SandboxPolicy::ReadOnly => write!(f, "read-only"),
             SandboxPolicy::WorkspaceWrite {
+                working_directory,
                 writable_roots,
                 network_access,
                 exclude_tmpdir_env_var,
@@ -95,7 +102,9 @@ impl fmt::Display for SandboxPolicy {
                 let mut summary = "workspace-write".to_string();
 
                 let mut writable_entries = Vec::<String>::new();
-                writable_entries.push("workdir".to_string());
+                if let Some(wd) = working_directory {
+                    writable_entries.push(wd.to_string_lossy().to_string());
+                } 
                 if !*exclude_slash_tmp {
                     writable_entries.push("/tmp".to_string());
                 }
@@ -129,6 +138,7 @@ impl SandboxPolicy {
     /// not allow network access.
     pub fn new_workspace_write_policy() -> Self {
         SandboxPolicy::WorkspaceWrite {
+            working_directory: None,
             writable_roots: vec![],
             network_access: false,
             exclude_tmpdir_env_var: false,
@@ -165,6 +175,7 @@ impl SandboxPolicy {
             SandboxPolicy::DangerFullAccess => Vec::new(),
             SandboxPolicy::ReadOnly => Vec::new(),
             SandboxPolicy::WorkspaceWrite {
+                working_directory,
                 writable_roots,
                 exclude_tmpdir_env_var,
                 exclude_slash_tmp,
@@ -175,7 +186,12 @@ impl SandboxPolicy {
 
                 // Always include defaults: cwd, /tmp (if present on Unix), and
                 // on macOS, the per-user TMPDIR unless explicitly excluded.
-                roots.push(cwd.to_path_buf());
+                let effective_cwd = if let Some(wd) = working_directory {
+                    wd.clone()
+                } else {
+                    cwd.to_path_buf()
+                };
+                roots.push(effective_cwd);
 
                 // Include /tmp on Unix unless explicitly excluded.
                 if cfg!(unix) && !exclude_slash_tmp {

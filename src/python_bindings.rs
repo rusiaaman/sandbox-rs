@@ -32,17 +32,38 @@ impl SandboxPolicy {
         }
     }
 
-    /// Create a workspace-write sandbox policy with custom writable roots
+    /// Create a workspace-write sandbox policy with custom options
+    ///
+    /// Parameters:
+    /// - writable_roots: list of additional writable roots besides the working directory
+    /// - network_access: optional bool to allow outbound network
+    /// - working_directory: optional working directory path to embed in policy
+    /// - exclude_tmpdir_env_var: optional bool to exclude $TMPDIR from defaults
+    /// - exclude_slash_tmp: optional bool to exclude /tmp from defaults
     #[staticmethod]
-    #[pyo3(signature = (writable_roots, network_access=None))]
-    fn workspace_write_with_roots(writable_roots: Vec<String>, network_access: Option<bool>) -> Self {
+    #[pyo3(signature = (
+        writable_roots,
+        network_access=None,
+        working_directory=None,
+        exclude_tmpdir_env_var=None,
+        exclude_slash_tmp=None,
+    ))]
+    fn workspace_write_with_roots(
+        writable_roots: Vec<String>,
+        network_access: Option<bool>,
+        working_directory: Option<String>,
+        exclude_tmpdir_env_var: Option<bool>,
+        exclude_slash_tmp: Option<bool>,
+    ) -> Self {
         let writable_roots: Vec<PathBuf> = writable_roots.into_iter().map(PathBuf::from).collect();
+        let working_directory = working_directory.map(PathBuf::from);
         Self {
             inner: RustSandboxPolicy::WorkspaceWrite {
+                working_directory,
                 writable_roots,
                 network_access: network_access.unwrap_or(false),
-                exclude_tmpdir_env_var: false,
-                exclude_slash_tmp: false,
+                exclude_tmpdir_env_var: exclude_tmpdir_env_var.unwrap_or(false),
+                exclude_slash_tmp: exclude_slash_tmp.unwrap_or(false),
             },
         }
     }
@@ -404,12 +425,18 @@ pub fn register_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
 /// Convenience function to create a read-only sandbox
 #[pyfunction]
-fn create_read_only_sandbox() -> PyResult<Sandbox> {
+#[pyo3(signature = (cwd=None, env=None))]
+fn create_read_only_sandbox(
+    cwd: Option<String>,
+    env: Option<HashMap<String, String>>,
+) -> PyResult<Sandbox> {
     let runtime = Arc::new(Runtime::new().map_err(|e| {
         PyRuntimeError::new_err(format!("Failed to create tokio runtime: {}", e))
     })?);
-    
-    match RustSandbox::builder().read_only().build() {
+    let mut builder = RustSandbox::builder().read_only();
+    if let Some(cwd) = cwd { builder = builder.cwd(cwd); }
+    if let Some(env) = env { builder = builder.envs(env); }
+    match builder.build() {
         Ok(sandbox) => Ok(Sandbox { inner: sandbox, runtime }),
         Err(e) => Err(PyRuntimeError::new_err(format!("Failed to create read-only sandbox: {}", e))),
     }
@@ -417,12 +444,41 @@ fn create_read_only_sandbox() -> PyResult<Sandbox> {
 
 /// Convenience function to create a workspace-write sandbox
 #[pyfunction]
-fn create_workspace_write_sandbox() -> PyResult<Sandbox> {
+#[pyo3(signature = (cwd=None, writable_roots=None, network_access=None, exclude_tmpdir_env_var=None, exclude_slash_tmp=None, env=None))]
+fn create_workspace_write_sandbox(
+    cwd: Option<String>,
+    writable_roots: Option<Vec<String>>,
+    network_access: Option<bool>,
+    exclude_tmpdir_env_var: Option<bool>,
+    exclude_slash_tmp: Option<bool>,
+    env: Option<HashMap<String, String>>,
+) -> PyResult<Sandbox> {
     let runtime = Arc::new(Runtime::new().map_err(|e| {
         PyRuntimeError::new_err(format!("Failed to create tokio runtime: {}", e))
     })?);
-    
-    match RustSandbox::builder().workspace_write().build() {
+    let mut builder = RustSandbox::builder().workspace_write();
+    if let Some(cwd) = &cwd { builder = builder.cwd(cwd); }
+    if let Some(env) = env { builder = builder.envs(env); }
+    if let Some(roots) = writable_roots {
+        let roots: Vec<PathBuf> = roots.into_iter().map(PathBuf::from).collect();
+        builder = builder.workspace_write_with_roots(roots);
+    }
+    // Apply policy-level options if provided
+    if network_access.unwrap_or(false) {
+        builder = builder.with_network();
+    }
+    // For exclude flags and embedding working directory into policy, construct a policy if any non-default provided
+    if exclude_tmpdir_env_var.is_some() || exclude_slash_tmp.is_some() {
+        let policy = RustSandboxPolicy::WorkspaceWrite {
+            working_directory: cwd.clone().map(PathBuf::from),
+            writable_roots: vec![],
+            network_access: network_access.unwrap_or(false),
+            exclude_tmpdir_env_var: exclude_tmpdir_env_var.unwrap_or(false),
+            exclude_slash_tmp: exclude_slash_tmp.unwrap_or(false),
+        };
+        builder = builder.policy(policy);
+    }
+    match builder.build() {
         Ok(sandbox) => Ok(Sandbox { inner: sandbox, runtime }),
         Err(e) => Err(PyRuntimeError::new_err(format!("Failed to create workspace-write sandbox: {}", e))),
     }
@@ -430,12 +486,18 @@ fn create_workspace_write_sandbox() -> PyResult<Sandbox> {
 
 /// Convenience function to create a full-access sandbox
 #[pyfunction]
-fn create_full_access_sandbox() -> PyResult<Sandbox> {
+#[pyo3(signature = (cwd=None, env=None))]
+fn create_full_access_sandbox(
+    cwd: Option<String>,
+    env: Option<HashMap<String, String>>,
+) -> PyResult<Sandbox> {
     let runtime = Arc::new(Runtime::new().map_err(|e| {
         PyRuntimeError::new_err(format!("Failed to create tokio runtime: {}", e))
     })?);
-    
-    match RustSandbox::builder().full_access().build() {
+    let mut builder = RustSandbox::builder().full_access();
+    if let Some(cwd) = cwd { builder = builder.cwd(cwd); }
+    if let Some(env) = env { builder = builder.envs(env); }
+    match builder.build() {
         Ok(sandbox) => Ok(Sandbox { inner: sandbox, runtime }),
         Err(e) => Err(PyRuntimeError::new_err(format!("Failed to create full-access sandbox: {}", e))),
     }

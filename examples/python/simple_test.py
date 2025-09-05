@@ -80,14 +80,26 @@ except Exception as e:
 try:
     print("\n--- Testing different sandbox modes ---")
 
-    # Workspace write sandbox
-    ws_sandbox = sandbox_rs.Sandbox.builder().workspace_write().build()
+    # Workspace write sandbox with explicit cwd via convenience function
+    ws_sandbox = sandbox_rs.create_workspace_write_sandbox(
+        cwd="/tmp",
+        writable_roots=["/tmp/simple_test"],
+        network_access=True,
+    )
     print("✓ Created workspace-write sandbox")
     print(f"  Policy: {ws_sandbox.policy()}")
-    process = sandbox.execute_shell("echo 'Shell command works!' >out")
+    process = ws_sandbox.execute_shell("echo 'Shell command works!' >../out")
     output = process.output()
     print(f"✓ Shell command completed with exit code: {output.status}")
     stdout_text = output.stdout_str()
+    # Also constructing a policy with an embedded working directory
+    pol = sandbox_rs.SandboxPolicy.workspace_write_with_roots(
+        writable_roots=["/tmp/simple_test/pol"],
+        network_access=True,
+        working_directory="/tmp",
+    )
+    sb_from_pol = sandbox_rs.Sandbox.builder().policy(pol).build()
+    print(f"  Embedded working directory policy: {sb_from_pol.policy()}")
 
     # Full access sandbox
     full_sandbox = sandbox_rs.Sandbox.builder().full_access().build()

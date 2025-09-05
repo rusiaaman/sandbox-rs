@@ -73,17 +73,35 @@ def demo_builder_pattern():
     """Demonstrate the builder pattern."""
     print("\n=== Builder Pattern ===\n")
     
-    # Complex sandbox configuration
-    print("Building a complex sandbox configuration...")
-    sandbox = (sandbox_rs.Sandbox.builder()
-              .workspace_write_with_roots(["/tmp", str(sandbox_rs.Sandbox.builder().build().cwd())])
-              .with_network()
-              .env("TEST_VAR", "test_value")
-              .cwd("/tmp")
-              .build())
-    
+    # Complex sandbox configuration using builder
+    print("Building a complex sandbox configuration (builder)...")
+    sandbox = (
+        sandbox_rs.Sandbox.builder()
+        .workspace_write_with_roots(["/tmp"])  # additional writable roots
+        .with_network()
+        .env("TEST_VAR", "test_value")
+        .cwd("/tmp")  # working directory for sandbox
+        .build()
+    )
     print(f"Policy: {sandbox.policy()}")
     print(f"Working directory: {sandbox.cwd()}")
+
+    # Build a policy with an embedded working directory and apply via builder
+    print("\nBuilding sandbox using policy with embedded working directory...")
+    policy = sandbox_rs.SandboxPolicy.workspace_write_with_roots(
+        writable_roots=["/tmp/custom"],
+        network_access=True,
+        working_directory="/tmp",
+        exclude_tmpdir_env_var=False,
+        exclude_slash_tmp=False,
+    )
+    sandbox2 = (
+        sandbox_rs.Sandbox.builder()
+        .policy(policy)
+        .build()
+    )
+    print(f"Policy: {sandbox2.policy()}")
+    print(f"Working directory: {sandbox2.cwd()}")
 
 
 def demo_policy_changes():
@@ -113,7 +131,11 @@ def demo_convenience_functions():
     ro_sandbox = sandbox_rs.create_read_only_sandbox()
     print(f"Read-only sandbox: {ro_sandbox.policy()}")
     
-    ws_sandbox = sandbox_rs.create_workspace_write_sandbox()
+    ws_sandbox = sandbox_rs.create_workspace_write_sandbox(
+        cwd="/tmp",
+        writable_roots=["/tmp/demo"],
+        network_access=True,
+    )
     print(f"Workspace-write sandbox: {ws_sandbox.policy()}")
     
     full_sandbox = sandbox_rs.create_full_access_sandbox()
