@@ -21,6 +21,7 @@ pub struct Sandbox {
 }
 
 /// Builder for creating sandbox instances.
+#[derive(Clone)]
 pub struct SandboxBuilder {
     policy: Option<SandboxPolicy>,
     cwd: Option<PathBuf>,
